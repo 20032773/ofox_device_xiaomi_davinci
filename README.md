@@ -17,7 +17,13 @@ LineageOS 24.0 currently shares the crypto configuration. On-device testing is p
 
 > 繁體中文說明在下方。
 
-## Status
+## Status of the 2026-11-10 release
+
+New CI artifacts are test builds. The changes on this branch remove raw System,
+Vendor and Persist image entries and disable separate Metadata wipe and backup.
+The bundled fstab supplies the LOS /data mount options so a second vendor fstab
+pass cannot re-enable the Metadata wipe option. Check these changes on-device
+before relying on a backup or installing an update.
 
 | Feature | Status |
 |---|---|
@@ -70,15 +76,24 @@ or `fastboot reboot bootloader`, then flash again.
 
 ## Build
 
+The [Actions workflow](https://github.com/20032773/ofox_device_xiaomi_davinci/actions)
+builds the device tree from the triggering commit against OrangeFox `fox_16.0`.
+The artifact includes the exact upstream revisions in `manifest.lock.xml`, the
+device commit ID and SHA-256 checksums. The workflow checks the kernel, DTB,
+DTBO and vendor binaries inside the resulting image against `ci/prebuilts.sha256`.
+It does not run the extraction script or publish a release.
+
 Sync the OrangeFox `fox_16.0` manifest:
 
 ```bash
-mkdir orangefox && cd orangefox
+DEVICE_TREE="$(git rev-parse --show-toplevel)"
+mkdir ../orangefox && cd ../orangefox
 repo init --depth=1 -u https://gitlab.com/OrangeFox/Manifest.git -b fox_16.0
 mkdir -p .repo/local_manifests
-cp <this repo>/local_manifests/davinci.xml .repo/local_manifests/
+cp "$DEVICE_TREE/local_manifests/davinci.xml" .repo/local_manifests/
 repo sync -c -j4 --no-clone-bundle --no-tags
-git clone https://github.com/20032773/ofox_device_xiaomi_davinci device/xiaomi/davinci
+mkdir -p device/xiaomi/davinci
+git -C "$DEVICE_TREE" archive HEAD | tar -x -C device/xiaomi/davinci
 ```
 
 Then build:
@@ -107,10 +122,13 @@ It also takes the kernel, dtb and recovery dtbo from the official LineageOS `rec
 ```bash
 bash extract-files.sh lineage-23.2                     # default
 bash extract-files.sh lineage-24.0                     # only when an official 24.0 recovery is available
-bash extract-files.sh lineage-24.0 /path/recovery.img  # use a specific recovery.img
+bash extract-files.sh lineage-24.0 /path/recovery.img "$TRUSTED_SHA256"
 ```
 
-The script writes vendor files first. A missing build or failed lookup can leave the previous kernel in place and still return success. Check the image source and the resulting diff before building.
+The script stages all downloads first. It checks the recovery digest, boot header,
+payload offsets, DAVINCI overlay and vendor ELF signatures before copying files.
+For a local image, provide the SHA-256 from the trusted distributor. Review the
+new files and update `ci/prebuilts.sha256` explicitly if accepting a new version.
 
 ## Pitfalls solved in this tree
 
@@ -209,7 +227,11 @@ Device tree sources: Apache-2.0. Proprietary blobs belong to their respective ow
 9. **電量顯示「!」**：recovery 裡沒有電池 HAL 服務，預設的讀法會失敗。
    改用 `TW_USE_LEGACY_BATTERY_SERVICES := true`，直接讀核心的 `/sys/class/power_supply/battery/`。
 
-## 測試結果
+## 2026-11-10 發行版測試結果
+
+此分支的新建置仍待實機驗證。已移除直寫實體 System、Vendor、Persist 的映像選項，
+並關閉 Metadata 的單獨清除與備份。使用內建的 LOS 掛載設定，避免 vendor 的 fstab 覆蓋保護選項。
+GitHub Actions 會比對映像內的核心、DTB、DTBO 及廠商二進位檔，並附上原始碼版本與 SHA-256。
 
 | 功能 | 狀態 |
 |---|---|
@@ -236,5 +258,6 @@ Device tree sources: Apache-2.0. Proprietary blobs belong to their respective ow
 bash extract-files.sh lineage-24.0
 ```
 
-這個指令會先覆蓋 vendor 檔案。若沒有官方 24.0 映像或查詢失敗，腳本可能保留原核心並回傳成功。請先確認有對應的 davinci 映像，再於乾淨的工作目錄執行並核對結果。
+腳本會先將檔案下載到暫存目錄，確認映像雜湊、格式、機型與廠商檔案格式後才複製。缺少官方映像時會停止。
+若手動提供本機映像，第三個參數須為可信來源提供的 SHA-256。確認更新後，請另行審核並更新 `ci/prebuilts.sha256`。
 LOS 24.0 的 fstab 加密設定和加密檔案都跟 23.2 相同。
