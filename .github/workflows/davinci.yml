@@ -33,6 +33,11 @@ jobs:
           sudo fallocate -l 20G /mnt/fox.swap
           sudo mkswap /mnt/fox.swap
           sudo swapon /mnt/fox.swap
+          # Soong can exceed physical memory. Prefer compressed RAM to disk
+          # when this runner kernel supports a new zram device.
+          if sudo modprobe zram && dev=$(sudo zramctl --find --size 12G); then
+            sudo mkswap "$dev" && sudo swapon -p 100 "$dev" || true
+          fi
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends bc bison build-essential ccache cpio curl flex g++-multilib gcc-multilib git gnupg gperf lib32z1-dev libelf-dev liblz4-tool libncurses-dev libssl-dev libxml2-utils lzop pngcrush rsync squashfs-tools unzip xsltproc zip zstd
           mkdir -p "$HOME/bin" "$SRC"
@@ -65,6 +70,16 @@ jobs:
           mkdir -p device/xiaomi/davinci
           git -C ../device archive HEAD | tar -x -C device/xiaomi/davinci
           df -h /
+      - name: Reclaim space from shallow toolchain clones
+        run: |
+          cd "$SRC"
+          test -s ../manifest.lock.xml
+          # Only discard the duplicate Git storage for prebuilt toolchains
+          # on this ephemeral VM. Keep all checked-out files and build sources.
+          sudo rm -rf /opt/hostedtoolcache/{go,Ruby,Java_Temurin-Hotspot_jdk} /usr/share/kotlinc /usr/local/share/chromium
+          rm -rf .repo/project-objects/platform/prebuilts .repo/projects/prebuilts \
+            .repo/project-objects/external/fox-{go,rust,ndk}.git
+          df -h /
       - name: Compile recoveryimage
         shell: bash
         run: |
@@ -72,6 +87,8 @@ jobs:
           source build/envsetup.sh
           lunch twrp_davinci-bp2a-eng
           m -j4 recoveryimage 2>&1 | tee "$RUNNER_TEMP/build.log" | tr '\r' '\n' | awk '/FAILED:|[Ee]rror|ninja:|OrangeFox|^\[ *[0-9]+%/ {if (++n%100==1 || /FAILED:|[Ee]rror|ninja:|OrangeFox/) {print; fflush()}}'
+          df -h /
+          ls -lh out/target/product/davinci/*.{img,zip} || true
       - name: Verify boot image and package build
         run: |
           mkdir artifacts
@@ -97,3 +114,15 @@ jobs:
           free -h
           tail -n 100 "$RUNNER_TEMP/build.log" || true
           head -c 9000 "$SRC/out/error.log" || true
+      - name: Save diagnostic files if packaging needs investigation
+        if: failure() && hashFiles('manifest.lock.xml') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diagnostics-only-${{ github.run_number }}
+          path: |
+            manifest.lock.xml
+            src/out/error.log
+            src/out/target/product/davinci/OrangeFox*.img
+            src/out/target/product/davinci/OrangeFox*.zip
+            src/out/target/product/davinci/recovery.img
+          retention-days: 2
