@@ -10,7 +10,7 @@
            "MODULE.TARGET.SHARED_LIBRARIES.libblkid already defined by external/util-linux"
          Pin to the last commit before that until upstream resolves it.
     -->
-    <remove-project path="external/util-linux" />
+    <remove-project path="external/util-linux" optional="true" />
     <project path="external/util-linux" name="external/util-linux" remote="OrangeFox"
              revision="d76cbf8f13e65ff657344f7f6a90042cf755ba59" />
 </manifest>

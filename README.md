@@ -13,7 +13,7 @@
 
 OrangeFox Recovery **R12.0** (`fox_16.0`, Android 16 base) device tree for davinci / davinciin.
 It **fully decrypts LineageOS 23.2** (Android 16), which earlier OrangeFox/TWRP builds could not.
-The crypto setup is also compatible with LineageOS 24.0.
+LineageOS 24.0 currently shares the crypto configuration. On-device testing is pending.
 
 > 繁體中文說明在下方。
 
@@ -57,8 +57,9 @@ Tested on davinci with LineageOS 23.2 (2026-11-08 nightly).
 > off again before flashing OrangeFox, or LOS will put its own recovery back.
 
 ```bash
-fastboot boot OrangeFox-R12.0_LOS23-24-Unofficial-davinci.img       # optional: test without flashing
-fastboot getvar product                                             # see note below
+fastboot getvar product  # Stop unless the product is davinci or davinciin.
+fastboot boot OrangeFox-R12.0_LOS23-24-Unofficial-davinci.img       # optional: boot once, recovery may still modify vendor
+# After a temporary boot, return to bootloader fastboot before continuing.
 fastboot flash recovery OrangeFox-R12.0_LOS23-24-Unofficial-davinci.img
 fastboot reboot
 ```
@@ -104,10 +105,12 @@ Notes:
 It also takes the kernel, dtb and recovery dtbo from the official LineageOS `recovery.img`:
 
 ```bash
-./extract-files.sh lineage-23.2                     # default
-./extract-files.sh lineage-24.0                     # LOS 24 blobs + latest official 24.0 recovery
-./extract-files.sh lineage-24.0 /path/recovery.img  # use a specific recovery.img
+bash extract-files.sh lineage-23.2                     # default
+bash extract-files.sh lineage-24.0                     # only when an official 24.0 recovery is available
+bash extract-files.sh lineage-24.0 /path/recovery.img  # use a specific recovery.img
 ```
+
+The script writes vendor files first. A missing build or failed lookup can leave the previous kernel in place and still return success. Check the image source and the resulting diff before building.
 
 ## Pitfalls solved in this tree
 
@@ -153,7 +156,7 @@ Device tree sources: Apache-2.0. Proprietary blobs belong to their respective ow
 # 繁體中文說明
 
 這是 davinci（小米 9T / Redmi K20）的 **OrangeFox R12.0**（`fox_16.0`，Android 16 底）裝置樹。
-它可以**完整解密 LineageOS 23.2**，舊版 OrangeFox/TWRP 做不到。加密設定也與 LOS 24.0 相容。
+它可以**完整解密 LineageOS 23.2**，舊版 OrangeFox/TWRP 做不到。LOS 24.0 分支目前使用相同的加密設定，仍待實機驗證。
 
 ## 安裝
 
@@ -169,12 +172,12 @@ Device tree sources: Apache-2.0. Proprietary blobs belong to their respective ow
 > 請再到設定裡關一次，否則 LOS 開機時又會換回官方 recovery。
 
 1. 先關閉上面說的「更新 recovery」。
-2. 手機進 fastboot（關機後按住 電源 + 音量下）。
-3. （可選）先暫時開機測試，這不會寫入手機：
+2. 關機後按住電源和音量下進入 fastboot。先執行 `fastboot getvar product`，只有 davinci 或 davinciin 才能繼續。
+3. （可選）暫時啟動不會直接刷寫 recovery 分區，但啟動後仍可能修改 vendor。測試完請先回到 bootloader 的 fastboot 模式。
    ```bash
    fastboot boot OrangeFox-R12.0_LOS23-24-Unofficial-davinci.img
    ```
-4. 刷入 recovery 分區：
+4. 確認 product 為 davinci 或 davinciin 才繼續刷入 recovery 分區。
    ```bash
    fastboot getvar product
    fastboot flash recovery OrangeFox-R12.0_LOS23-24-Unofficial-davinci.img
@@ -230,8 +233,8 @@ Device tree sources: Apache-2.0. Proprietary blobs belong to their respective ow
 ## 升級到 LOS 24
 
 ```bash
-./extract-files.sh lineage-24.0
+bash extract-files.sh lineage-24.0
 ```
 
-這個指令會自動抓 LOS 24 的加密相關檔案，以及官方 LOS 24 recovery 裡的核心，然後重新編譯即可。
+這個指令會先覆蓋 vendor 檔案。若沒有官方 24.0 映像或查詢失敗，腳本可能保留原核心並回傳成功。請先確認有對應的 davinci 映像，再於乾淨的工作目錄執行並核對結果。
 LOS 24.0 的 fstab 加密設定和加密檔案都跟 23.2 相同。

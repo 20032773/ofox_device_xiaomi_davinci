@@ -111,6 +111,8 @@ BOARD_ROOT_EXTRA_FOLDERS := bluetooth dsp firmware persist
 
 # Recovery
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/root/system/etc/recovery.fstab
+# Our /data options match LOS. Re-parsing vendor fstab drops the metadata GUI restrictions.
+TW_SKIP_ADDITIONAL_FSTAB := true
 TARGET_RECOVERY_PIXEL_FORMAT := BGRA_8888
 TARGET_RECOVERY_QCOM_RTC_FIX := true
 TARGET_RECOVERY_DEVICE_DIRS += $(DEVICE_PATH)
